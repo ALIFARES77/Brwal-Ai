@@ -105,6 +105,12 @@ class ScreenCaptureService : Service() {
             reader.acquireLatestImage()?.close()
         }, null)
 
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopSelf()
+            }
+        }, null)
+
         virtualDisplay = projection?.createVirtualDisplay(
             "BrawlAI-Screen",
             width,
@@ -115,12 +121,6 @@ class ScreenCaptureService : Service() {
             null,
             null
         )
-
-        projection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopSelf()
-            }
-        }, null)
     }
 
     private fun showOverlay() {
