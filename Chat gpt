@@ -1,2 +1,0 @@
-- name: Chat GPT Auto Review
-  uses: JavaRip/gpt-code-review@v0.35
