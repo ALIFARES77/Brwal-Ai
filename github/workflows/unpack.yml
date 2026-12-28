@@ -1,0 +1,34 @@
+name: Unpack Brawl AI project
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Unpack project ZIP into repository root
+        run: |
+          test -f Brawl-AI-project.zip
+          mkdir -p _unpack
+          unzip -o Brawl-AI-project.zip -d _unpack
+          cp -R _unpack/Brawl-AI/. .
+          rm -rf _unpack Brawl-AI-project.zip
+
+      - name: Commit project files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Add Brawl AI Android project files"
+            git push
+          fi
