@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -133,7 +134,7 @@ class ScreenCaptureService : Service() {
         }
 
         val title = TextView(this).apply {
-            text = "BRAWL AI  •  مباشر"
+            text = "BRAWL AI  •  مباشر  ⋮"
             textSize = 15f
             setTextColor(0xFFFFC857.toInt())
             setPadding(0, 0, 0, 8)
@@ -173,6 +174,29 @@ class ScreenCaptureService : Service() {
             gravity = Gravity.TOP or Gravity.END
             x = 18
             y = 150
+        }
+
+        var touchStartX = 0f
+        var touchStartY = 0f
+        var initialX = 0
+        var initialY = 0
+        title.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchStartX = event.rawX
+                    touchStartY = event.rawY
+                    initialX = params.x
+                    initialY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = initialX - (event.rawX - touchStartX).toInt()
+                    params.y = initialY + (event.rawY - touchStartY).toInt()
+                    windowManager?.updateViewLayout(panel, params)
+                    true
+                }
+                else -> false
+            }
         }
 
         overlayView = panel
