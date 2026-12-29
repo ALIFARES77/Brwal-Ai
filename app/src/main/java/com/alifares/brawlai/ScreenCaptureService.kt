@@ -199,9 +199,11 @@ class ScreenCaptureService : Service() {
             setPadding(0, 0, 0, 8)
         }
         statusView = TextView(this).apply {
-            text = "التقاط الشاشة جاهز. جارٍ الاتصال بمحرك الرؤية…"
-            textSize = 12f
+            text = "المساعد جاهز • تحليل كل 30 ثانية"
+            textSize = 13f
+            maxLines = 18
             setTextColor(0xFFFFFFFF.toInt())
+            setLineSpacing(3f, 1.08f)
             setPadding(0, 0, 0, 10)
         }
         val stopButton = Button(this).apply {
@@ -218,7 +220,7 @@ class ScreenCaptureService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            (300 * resources.displayMetrics.density).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
             type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 18; y = 150 }
@@ -266,7 +268,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP = "com.alifares.brawlai.STOP_CAPTURE"
         private const val CHANNEL_ID = "brawl_ai_capture"
         private const val NOTIFICATION_ID = 2401
-        private const val ANALYSIS_INTERVAL_MS = 8000L
+        private const val ANALYSIS_INTERVAL_MS = 30000L
         private const val WORKER_URL = "https://steep-butterfly-6ec1.af01125283978.workers.dev"
     }
 }
