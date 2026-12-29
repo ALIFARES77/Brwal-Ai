@@ -113,15 +113,28 @@ class ScreenCaptureService : Service() {
             if ((forceNextAnalysis.getAndSet(false) || now - lastAnalysisAt >= ANALYSIS_INTERVAL_MS) && busy.compareAndSet(false, true)) {
                 lastAnalysisAt = now
                 worker.execute {
+                    var jpeg: ByteArray? = null
                     try {
-                        updateStatus("جارٍ تحليل لقطة الشاشة…")
-                        val jpeg = imageToJpeg(image)
-                        if (jpeg != null) sendForAnalysis(jpeg)
-                        else updateStatus("تعذر تجهيز صورة الشاشة.")
+                        updateStatus("جارٍ تجهيز لقطة الشاشة…")
+                        jpeg = imageToJpeg(image)
+                    } catch (e: Exception) {
+                        updateStatus("تعذر تجهيز الصورة: ${e.message ?: "خطأ غير معروف"}")
+                    } finally {
+                        // Release the ImageReader buffer immediately after copying pixels.
+                        // Never keep an Image open while waiting for the network response.
+                        image.close()
+                    }
+
+                    try {
+                        if (jpeg != null) {
+                            updateStatus("تم تجهيز الصورة؛ جارٍ إرسالها للتحليل…")
+                            sendForAnalysis(jpeg)
+                        } else {
+                            updateStatus("تعذر تجهيز صورة الشاشة. حاول التحليل مرة أخرى.")
+                        }
                     } catch (e: Exception) {
                         updateStatus("تعذر التحليل: ${e.message ?: "خطأ اتصال"}")
                     } finally {
-                        image.close()
                         busy.set(false)
                     }
                 }
@@ -145,14 +158,30 @@ class ScreenCaptureService : Service() {
         val buffer = plane.buffer
         buffer.rewind()
         padded.copyPixelsFromBuffer(buffer)
-        // Hide the assistant panel in the image sent to the vision model.
+        // Crop row-stride padding first. Screen coordinates must be applied to the
+        // real display-sized bitmap, never to the wider padded allocation.
+        val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+        padded.recycle()
+
+        // Hide only the visible assistant panel, clipping its bounds to the screenshot.
+        // If the panel is outside the captured frame, leave the game image untouched.
         overlayView?.let { panel ->
             val location = IntArray(2)
             panel.getLocationOnScreen(location)
-            Canvas(padded).drawRect(location[0].toFloat(), location[1].toFloat(), (location[0] + panel.width).toFloat(), (location[1] + panel.height).toFloat(), Paint().apply { color = 0xFF000000.toInt(); style = Paint.Style.FILL })
+            val left = location[0].coerceIn(0, cropped.width)
+            val top = location[1].coerceIn(0, cropped.height)
+            val right = (location[0] + panel.width).coerceIn(0, cropped.width)
+            val bottom = (location[1] + panel.height).coerceIn(0, cropped.height)
+            if (right > left && bottom > top) {
+                Canvas(cropped).drawRect(
+                    left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(),
+                    Paint().apply {
+                        color = 0xFF202633.toInt()
+                        style = Paint.Style.FILL
+                    }
+                )
+            }
         }
-        val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
-        padded.recycle()
         val targetWidth = 768
         val scaled = if (cropped.width > targetWidth) {
             val targetHeight = (cropped.height * targetWidth.toFloat() / cropped.width).toInt().coerceAtLeast(1)
