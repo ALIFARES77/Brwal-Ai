@@ -2,10 +2,10 @@ const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 
 function cleanAnalysis(value) {
   return String(value || "")
-    .replace(/\\*\\*/g, "")
-    .replace(/^\\s*[*•]+\\s*/gm, "")
-    .replace(/[ \\t]+\\n/g, "\\n")
-    .replace(/\\n{3,}/g, "\\n\\n")
+    .replace(/\*\*/g, "")
+    .replace(/^\s*[*•]+\s*/gm, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
