@@ -81,10 +81,10 @@ fun BrawlAiApp() {
                         item { LiveAssistantCard() }
                     }
                     "الخرائط" -> {
-                        item { InfoCard("تحليل الخرائط", "سيكتشف Brawl AI الخريطة ونمط اللعب من الشاشة، ثم يقترح الشخصيات المناسبة.") }
+                        item { BrawlerAdvisorScreen() }
                     }
                     else -> {
-                        item { InfoCard("التحليل الذكي", "المرحلة التالية ستضيف التعرف على الخريطة والشخصيات وتحليل التشكيل.") }
+                        item { BrawlerAdvisorScreen() }
                         item { InfoCard("الخصوصية", "لن يبدأ التقاط الشاشة إلا بعد موافقتك من نافذة Android الرسمية. يمكنك الإيقاف من النافذة العائمة.") }
                     }
                 }
@@ -172,6 +172,83 @@ private fun InfoCard(title: String, body: String) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, color = Accent, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(body, color = Color.White, lineHeight = 21.sp)
+        }
+    }
+}
+
+@Composable
+private fun BrawlerAdvisorScreen() {
+    val modes = listOf("Gem Grab", "Brawl Ball", "Heist", "Hot Zone", "Knockout", "Bounty")
+    val maps = listOf("مفتوحة", "جدران كثيرة", "شجيرات كثيرة", "متوازنة")
+    val names = listOf("Piper", "Belle", "Brock", "Nita", "Bull", "Jacky", "Emz", "Gene", "Max", "Crow", "Spike", "Colt")
+    val roles = listOf("قنّاص", "قنّاص", "قنّاص", "مقاتل", "دبابة", "دبابة", "تحكم", "دعم/تحكم", "دعم/سرعة", "إزعاج", "ضرر/تحكم", "ضرر بعيد")
+    val notes = listOf("مدى بعيد؛ تحتاج مساحة رؤية واضحة.", "ضغط من مسافة والتحكم في الممرات.", "مدى بعيد وقدرة على فتح الجدران.", "ضغط متوسط وحماية المساحة.", "اقتحام قوي في المسافات القريبة.", "تستفيد من الجدران والمساحات الضيقة.", "تمنع الاقتراب وتسيطر على المساحة.", "دعم الفريق وسحب الخصم عند توفر الفرصة.", "سرعة الفريق مفيدة في الأهداف المتحركة.", "إضعاف الخصوم وإبقاؤهم تحت الضغط.", "ضرر قوي وإغلاق مناطق الحركة.", "ضرر مرتفع إذا كانت خطوط التصويب واضحة.")
+    val open = listOf(5,5,5,2,1,1,2,4,3,4,3,5)
+    val walls = listOf(1,2,3,4,5,5,4,3,3,2,4,2)
+    val bushes = listOf(1,1,2,3,4,3,2,2,3,3,3,2)
+    var mode by remember { mutableStateOf(modes[0]) }
+    var mapStyle by remember { mutableStateOf(maps[3]) }
+    var chosen by remember { mutableStateOf(setOf<String>()) }
+    var modeOpen by remember { mutableStateOf(false) }
+    var mapOpen by remember { mutableStateOf(false) }
+    val ranked = names.indices.map { i ->
+        val mapScore = when (mapStyle) {
+            "مفتوحة" -> open[i]
+            "جدران كثيرة" -> walls[i]
+            "شجيرات كثيرة" -> bushes[i]
+            else -> (open[i] + walls[i] + bushes[i]) / 3
+        }
+        val modeScore = when (mode) {
+            "Heist" -> if (i in listOf(2,4,5,11)) 5 else 3
+            "Hot Zone" -> if (i in listOf(6,7,8,10)) 5 else 3
+            "Knockout", "Bounty" -> if (i in listOf(0,1,2,11)) 5 else 3
+            "Brawl Ball" -> if (i in listOf(4,5,8,3)) 5 else 3
+            else -> if (i in listOf(6,7,9,10)) 5 else 3
+        }
+        Triple(i, mapScore + modeScore, mapScore to modeScore)
+    }.filter { names[it.first] !in chosen }.sortedByDescending { it.second }.take(4)
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("مستشار اختيار الشخصيات", color = Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("حدد النمط وطبيعة الخريطة، ثم أضف شخصيات فريقك لاستبعادها من الترشيحات.", color = Color.LightGray, fontSize = 13.sp)
+            Box {
+                OutlinedButton(onClick = { modeOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("النمط: " + mode) }
+                DropdownMenu(expanded = modeOpen, onDismissRequest = { modeOpen = false }) {
+                    modes.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { mode = option; modeOpen = false }) }
+                }
+            }
+            Box {
+                OutlinedButton(onClick = { mapOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("طبيعة الخريطة: " + mapStyle) }
+                DropdownMenu(expanded = mapOpen, onDismissRequest = { mapOpen = false }) {
+                    maps.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { mapStyle = option; mapOpen = false }) }
+                }
+            }
+            Text("شخصيات فريقك", color = Color.White, fontWeight = FontWeight.Bold)
+            names.forEachIndexed { i, name ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = name in chosen, onCheckedChange = { checked ->
+                        chosen = if (checked) chosen + name else chosen - name
+                    })
+                    Column {
+                        Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(roles[i], color = Color.LightGray, fontSize = 12.sp)
+                    }
+                }
+            }
+            Divider(color = Color(0xFF394254))
+            Text("الترشيحات", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            ranked.forEachIndexed { rank, entry ->
+                val i = entry.first
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF252E40)), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text((rank + 1).toString() + ". " + names[i] + " • " + roles[i], color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(notes[i], color = Color(0xFFD3D9E5), fontSize = 13.sp)
+                        Text("ملاءمة الخريطة: " + entry.third.first + "/5  |  ملاءمة النمط: " + entry.third.second + "/5", color = Accent, fontSize = 12.sp)
+                    }
+                }
+            }
+            Text("مهم: هذه نسخة أولية تعتمد على تقييمات أدوار عامة وليست بيانات ميتا مباشرة أو ضمانًا للفوز. لا تمثل القائمة كل شخصيات اللعبة.", color = Color(0xFFFFD98A), fontSize = 12.sp, lineHeight = 18.sp)
+            OutlinedButton(onClick = { chosen = emptySet(); mode = modes[0]; mapStyle = maps[3] }, modifier = Modifier.fillMaxWidth()) { Text("إعادة ضبط") }
         }
     }
 }
