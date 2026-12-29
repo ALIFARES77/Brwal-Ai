@@ -22,10 +22,14 @@ function mapFit(b, trait) { return trait === "open" ? b.map.open : trait === "wa
 export function rankDraft(state) {
   const mode = String(state.mode || "");
   const trait = ["open","walls","bushes"].includes(state.mapTrait) ? state.mapTrait : "unknown";
-  const allies = Array.isArray(state.allies) ? state.allies : [];
-  const enemies = Array.isArray(state.enemies) ? state.enemies : [];
-  const banned = Array.isArray(state.banned) ? state.banned : [];
-  const used = new Set([...allies,...enemies,...banned].map(x=>String(x).toLowerCase()));
+  const canonical = value => {
+    const key = String(value || "").trim().toLowerCase();
+    return BRAWLERS.find(b => b.name.toLowerCase() === key)?.name || "";
+  };
+  const allies = (Array.isArray(state.allies) ? state.allies : []).map(canonical).filter(Boolean);
+  const enemies = (Array.isArray(state.enemies) ? state.enemies : []).map(canonical).filter(Boolean);
+  const banned = (Array.isArray(state.banned) ? state.banned : []).map(canonical).filter(Boolean);
+  const used = new Set([...allies,...enemies,...banned].map(x=>x.toLowerCase()));
   const candidates = BRAWLERS.filter(b=>!used.has(b.name.toLowerCase()));
 
   const ranked = candidates.map(b => {
@@ -38,7 +42,7 @@ export function rankDraft(state) {
     return {name:b.name,role:b.role,score:Number(score.toFixed(1)),modeFit:modeScore,mapFit:Number(mapScore.toFixed(1)),synergy,counters,danger};
   }).sort((a,b)=>b.score-a.score);
 
-  const bans = BRAWLERS.filter(b=>!banned.includes(b.name)).map(b=>{
+  const bans = BRAWLERS.filter(b=>!banned.some(n=>n.toLowerCase()===b.name.toLowerCase())).map(b=>{
     const modeScore=clamp(b.modes[mode]||3), mapScore=trait==="unknown"?3:mapFit(b,trait);
     const threat= enemies.filter(n=>b.counters.includes(n)).length;
     return {name:b.name,role:b.role,score:Number((modeScore*2+mapScore*1.5+threat*1.2).toFixed(1)),modeFit:modeScore,mapFit:Number(mapScore.toFixed(1))};
