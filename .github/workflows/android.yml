@@ -18,7 +18,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node.js\n        uses: actions/setup-node@v4\n        with:\n          node-version: 22\n\n      - name: Test draft strategy engine\n        run: node --experimental-default-type=module --test cloudflare/strategy.test.js\n\n      - name: Set up JDK 17
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test draft strategy engine
+        run: node --experimental-default-type=module --test cloudflare/strategy.test.js
+
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
