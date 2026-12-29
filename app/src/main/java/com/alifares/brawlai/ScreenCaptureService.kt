@@ -182,13 +182,13 @@ class ScreenCaptureService : Service() {
                 )
             }
         }
-        val targetWidth = 768
+        val targetWidth = 1024
         val scaled = if (cropped.width > targetWidth) {
             val targetHeight = (cropped.height * targetWidth.toFloat() / cropped.width).toInt().coerceAtLeast(1)
             Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true).also { cropped.recycle() }
         } else cropped
         val output = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 65, output)
+        scaled.compress(Bitmap.CompressFormat.JPEG, 82, output)
         scaled.recycle()
         return output.toByteArray()
     }
