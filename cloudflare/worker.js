@@ -15,10 +15,10 @@ function json(data, status = 200) {
 
 function cleanAnalysis(value) {
   return String(value || "")
-    .replace(/\\*\\*/g, "")
-    .replace(/^\\s*[*•]+\\s*/gm, "")
-    .replace(/[ \\t]+\\n/g, "\\n")
-    .replace(/\\n{3,}/g, "\\n\\n")
+    .replace(/\*\*/g, "")
+    .replace(/^\s*[*•-]+\s*/gm, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
@@ -38,85 +38,89 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({
-        service: "Brawl AI Vision",
-        status: "online",
-        model: MODEL
-      });
+      return json({ service: "Brawl AI Vision", status: "online", model: MODEL });
     }
 
     if (url.pathname === "/activate" && request.method === "GET") {
       try {
         await env.AI.run(MODEL, { prompt: "agree" });
-        return json({ ok: true, message: "Vision model activation request sent." });
+        return json({ ok: true });
       } catch (error) {
-        return json({
-          error: "Model activation failed",
-          details: String(error?.message || error).slice(0, 300)
-        }, 502);
+        return json({ error: "Model activation failed", details: String(error?.message || error) }, 502);
       }
     }
 
     if (url.pathname !== "/analyze" || request.method !== "POST") {
-      return json({
-        error: "Not found",
-        routes: ["/health", "POST /analyze"]
-      }, 404);
+      return json({ error: "Not found", routes: ["/health", "/activate", "POST /analyze"] }, 404);
     }
 
     if (!env.AI) {
-      return json({ error: "Workers AI binding named AI is missing." }, 503);
+      return json({ error: "AI binding named AI is missing" }, 503);
     }
 
     try {
       const body = await request.json();
-      const image = body && body.image;
+      const image = body?.image;
 
-      if (typeof image !== "string" ||
-          !/^data:image\\/(jpeg|jpg|png|webp);base64,/.test(image)) {
-        return json({
-          error: "Send image as a base64 data URL in the image field."
-        }, 400);
+      if (typeof image !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/.test(image)) {
+        return json({ error: "Invalid image data URL" }, 400);
       }
 
-      if (image.length > 4500000) {
-        return json({ error: "Image is too large. Reduce screenshot size." }, 413);
+      if (image.length > 6000000) {
+        return json({ error: "Image is too large" }, 413);
       }
+
+      const prompt = [
+        "أنت محلل تنافسي متخصص في لعبة Brawl Stars. حلل الصورة نفسها بعناية ولا تعتمد على التخمين.",
+        "ابدأ بتحديد نوع الشاشة: الردهة، اختيار الشخصيات، المباراة، النتيجة، أو قائمة أخرى.",
+        "اقرأ النصوص الظاهرة فقط. إذا لم تستطع قراءة اسم الخريطة أو النمط فاكتب (غير واضح)، ولا تستنتجه من شكل الخريطة.",
+        "ميّز بوضوح بين شخصية اللاعب المختارة، شخصيات زملائه، شخصيات الخصوم، والشخصية التي تظهر في الردهة أو المعاينة. لا تخلط بينها.",
+        "إذا كانت الشاشة في الردهة، فلا تدّع أن اللاعب في مرحلة اختيار الشخصية ولا تقدم اختيارًا نهائيًا.",
+        "إذا كانت شاشة اختيار الشخصيات، حلل النمط والخريطة أولًا، ثم التشكيلات الظاهرة والأدوار الناقصة. لا توصي بشخصية لا تتوافق مع المعلومات المؤكدة.",
+        "إذا كانت لقطة أثناء المباراة، صف ما يمكن رؤيته فقط ولا تحاول اختراع أسماء لاعبين أو أحداث خارج الإطار.",
+        "افصل الحقائق المرئية عن الاستنتاجات. اذكر درجة ثقة منخفضة عندما تكون الصورة صغيرة أو غير واضحة.",
+        "أجب بالعربية المصرية الواضحة، مختصرًا ومنظمًا بهذا الترتيب:",
+        "نوع الشاشة:",
+        "النمط:",
+        "الخريطة:",
+        "الشخصيات المؤكدة ومواقعها:",
+        "ما الذي لا يمكن تأكيده:",
+        "أفضل توصية (أو لا توجد توصية كافية):",
+        "سبب التوصية:",
+        "الثقة: منخفضة / متوسطة / مرتفعة.",
+        "لا تستخدم أسماء خرائط أو شخصيات إلا إذا كانت مقروءة أو واضحة بصريًا. لا تملأ الأقسام بمعلومات مخترعة."
+      ].join("\n");
 
       const result = await env.AI.run(MODEL, {
         messages: [
           {
-            role: "system",
-            content: "أنت Brawl AI، محلل متخصص في Brawl Stars. افحص واجهة اللعبة أولًا وحدد نوع الشاشة: الردهة الرئيسية، اختيار الشخصيات، شاشة المباراة، النتيجة، أو متجر/قائمة. تجاهل نافذة BRAWL AI العائمة وأي نص خارجي. لا تعتبر الشخصية المعروضة في الردهة اختيارًا مؤكدًا للاعب؛ صفها كشخصية ظاهرة فقط. عند قراءة النمط والخريطة، افحص بطاقة المباراة أسفل منتصف الشاشة. اقرأ النص حرفيًا إذا كان واضحًا، ولا تخلط بين اسم النمط واسم الخريطة. إذا كانت الردهة ظاهرة، اذكر أن اختيار الشخصية لم يبدأ بعد ولا تعط توصية اختيار نهائية. ممنوع اختلاق اسم خريطة أو نمط أو شخصية. أجب بالعربية فقط وبنص عادي دون Markdown أو نجوم أو نقاط تعداد. استخدم العناوين بالترتيب: الحالة، النمط، الخريطة، الشخصية الظاهرة، التوصية، السبب، الثقة. إذا تعذرت قراءة معلومة فاكتب غير واضح بدل التخمين. لا تقدم توصية حاسمة إلا إذا كانت مرحلة الاختيار والخريطة واضحتين."
-          },
-          {
             role: "user",
-            content: "حلل لقطة شاشة Brawl Stars الحالية. استخرج المعلومات الظاهرة فقط، ثم أعطني توصية عملية مختصرة لاختيار الشخصية أو اللعب."
+            content: [
+              { type: "text", text: prompt },
+              { type: "image_url", image_url: { url: image } }
+            ]
           }
         ],
-        image: image,
-        max_tokens: 500,
-        temperature: 0.2
+        max_tokens: 650,
+        temperature: 0.1,
+        top_p: 0.8
       });
 
-      let rawAnalysis;
-      if (result && typeof result.response === "string") {
-        rawAnalysis = result.response;
-      } else if (result && typeof result.result === "string") {
-        rawAnalysis = result.result;
-      } else {
-        rawAnalysis = JSON.stringify(result);
-      }
+      const raw = typeof result?.response === "string"
+        ? result.response
+        : typeof result?.result === "string"
+          ? result.result
+          : JSON.stringify(result);
 
       return json({
         ok: true,
-        analysis: cleanAnalysis(rawAnalysis),
+        analysis: cleanAnalysis(raw),
         model: MODEL
       });
     } catch (error) {
       return json({
         error: "Vision inference failed",
-        details: String(error && (error.message || error)).slice(0, 400)
+        details: String(error?.message || error).slice(0, 400)
       }, 502);
     }
   }
