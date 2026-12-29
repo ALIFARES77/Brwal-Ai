@@ -55,7 +55,7 @@ fun BrawlAiApp() {
                         NavigationBarItem(
                             selected = selected == tab,
                             onClick = { selected = tab },
-                            icon = {},
+                            icon = { Text(when (tab) { "الرئيسية" -> "⌂"; "المساعد المباشر" -> "◉"; "الخرائط" -> "▦"; else -> "⌕" }, fontSize = 20.sp) },
                             label = { Text(tab, fontSize = 10.sp) }
                         )
                     }
