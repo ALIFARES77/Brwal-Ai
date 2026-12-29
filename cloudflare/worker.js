@@ -26,6 +26,15 @@ export default {
       return json({ service: "Brawl AI Vision", status: "online", model: MODEL });
     }
 
+    if (url.pathname === "/activate" && request.method === "GET") {
+      try {
+        await env.AI.run(MODEL, { prompt: "agree" });
+        return json({ ok: true, message: "Vision model license activation request sent." });
+      } catch (error) {
+        return json({ error: "Model activation failed", details: String(error?.message || error).slice(0, 300) }, 502);
+      }
+    }
+
     if (url.pathname !== "/analyze" || request.method !== "POST") {
       return json({ error: "Not found", routes: ["/health", "POST /analyze"] }, 404);
     }
