@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -44,6 +46,7 @@ class ScreenCaptureService : Service() {
     private var windowManager: WindowManager? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
+    private val forceNextAnalysis = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastAnalysisAt = 0L
 
@@ -107,7 +110,7 @@ class ScreenCaptureService : Service() {
         imageReader?.setOnImageAvailableListener({ reader ->
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             val now = SystemClock.elapsedRealtime()
-            if (now - lastAnalysisAt >= ANALYSIS_INTERVAL_MS && busy.compareAndSet(false, true)) {
+            if ((forceNextAnalysis.getAndSet(false) || now - lastAnalysisAt >= ANALYSIS_INTERVAL_MS) && busy.compareAndSet(false, true)) {
                 lastAnalysisAt = now
                 worker.execute {
                     try {
@@ -142,6 +145,12 @@ class ScreenCaptureService : Service() {
         val buffer = plane.buffer
         buffer.rewind()
         padded.copyPixelsFromBuffer(buffer)
+        // Hide the assistant panel in the image sent to the vision model.
+        overlayView?.let { panel ->
+            val location = IntArray(2)
+            panel.getLocationOnScreen(location)
+            Canvas(padded).drawRect(location[0].toFloat(), location[1].toFloat(), (location[0] + panel.width).toFloat(), (location[1] + panel.height).toFloat(), Paint().apply { color = 0xFF000000.toInt(); style = Paint.Style.FILL })
+        }
         val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
         padded.recycle()
         val targetWidth = 768
@@ -175,10 +184,14 @@ class ScreenCaptureService : Service() {
             }
             val json = JSONObject(body)
             val result = json.optString("analysis", json.optString("result", "لم تصل نتيجة واضحة."))
-            updateStatus(result)
+            updateStatus(cleanArabicText(result))
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun cleanArabicText(raw: String): String {
+        return raw.replace("**", "").lines().map { it.trim().replace(Regex("^[*•-]+\\s*"), "") }.filter { it.isNotBlank() }.joinToString("\n")
     }
 
     private fun updateStatus(message: String) {
@@ -193,7 +206,7 @@ class ScreenCaptureService : Service() {
             setBackgroundColor(0xEE171D2A.toInt())
         }
         val title = TextView(this).apply {
-            text = "BRAWL AI  •  مباشر  ⋮"
+            text = "BRAWL AI  •  مباشر"
             textSize = 15f
             setTextColor(0xFFFFC857.toInt())
             setPadding(0, 0, 0, 8)
@@ -206,13 +219,26 @@ class ScreenCaptureService : Service() {
             setLineSpacing(3f, 1.08f)
             setPadding(0, 0, 0, 10)
         }
-        val stopButton = Button(this).apply {
-            text = "إيقاف المساعد"
-            setOnClickListener { stopSelf() }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val analyzeButton = Button(this).apply {
+            text = "حلّل الآن"; textSize = 11f
+            setOnClickListener { forceNextAnalysis.set(true); updateStatus("سيتم تحليل أحدث لقطة الآن…") }
         }
+        val toggleButton = Button(this).apply {
+            text = "إخفاء النص"; textSize = 11f
+            setOnClickListener {
+                val visible = statusView?.visibility == android.view.View.VISIBLE
+                statusView?.visibility = if (visible) android.view.View.GONE else android.view.View.VISIBLE
+                text = if (visible) "إظهار النص" else "إخفاء النص"
+            }
+        }
+        val stopButton = Button(this).apply { text = "إيقاف"; textSize = 11f; setOnClickListener { stopSelf() } }
+        controls.addView(analyzeButton, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(toggleButton, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(stopButton, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(title)
         panel.addView(statusView)
-        panel.addView(stopButton)
+        panel.addView(controls)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else {
