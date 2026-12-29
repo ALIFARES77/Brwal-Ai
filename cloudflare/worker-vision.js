@@ -8,7 +8,7 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(request.url);
-    if (url.pathname === "/health") {
+    if (url.pathname === "/accept-license" && request.method === "GET") {\n      try {\n        const accepted = await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { prompt: "agree" });\n        return Response.json({ ok: true, license: "initial request sent", result: accepted }, { headers: cors });\n      } catch (error) {\n        return Response.json({ error: "license_request_failed", message: String(error?.message ?? error) }, { status: 502, headers: cors });\n      }\n    }\n    if (url.pathname === "/health") {
       return Response.json({ service: "Brawl AI Vision", status: "online", model: "@cf/meta/llama-3.2-11b-vision-instruct" }, { headers: cors });
     }
     if (url.pathname !== "/analyze" || request.method !== "POST") {
