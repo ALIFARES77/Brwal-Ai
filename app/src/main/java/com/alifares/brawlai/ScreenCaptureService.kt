@@ -30,9 +30,6 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.view.View
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -46,7 +43,6 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var overlayView: LinearLayout? = null
     private var statusView: TextView? = null
-    private var draftsWebView: WebView? = null
     private var windowManager: WindowManager? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
@@ -233,68 +229,48 @@ class ScreenCaptureService : Service() {
 
     private fun showOverlay() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(10, 10, 10, 10)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
             setBackgroundColor(0xF2171D2A.toInt())
         }
         val title = TextView(this).apply {
-            text = "SLESDRAFTS  •  BRAWL AI"
+            text = "BRAWL AI • تحليل الشاشة"
             textSize = 13f
             setTextColor(0xFFFFC857.toInt())
-            setPadding(0, 0, 0, 6)
+            setPadding(0, 0, 0, dp(6))
         }
-        val draftsView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            webViewClient = WebViewClient()
-            setBackgroundColor(0xFFFFFFFF.toInt())
-            loadUrl("https://slesdrafts.com/m")
-        }
-        draftsWebView = draftsView
         statusView = TextView(this).apply {
-            text = "المساعد جاهز • تحليل كل 30 ثانية"
-            textSize = 13f
-            maxLines = 18
+            text = "المساعد جاهز • سيحلل شاشة اللعبة كل 30 ثانية"
+            textSize = 12f
+            maxLines = 8
             setTextColor(0xFFFFFFFF.toInt())
-            setLineSpacing(3f, 1.08f)
-            setPadding(0, 0, 0, 10)
+            setLineSpacing(dp(2).toFloat(), 1.05f)
+            setPadding(0, 0, 0, dp(8))
         }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val siteButton = Button(this).apply {
-            text = "إخفاء الموقع"; textSize = 10f
-            setOnClickListener {
-                val visible = draftsWebView?.visibility == View.VISIBLE
-                draftsWebView?.visibility = if (visible) View.GONE else View.VISIBLE
-                text = if (visible) "إظهار الموقع" else "إخفاء الموقع"
-            }
-        }
         val analyzeButton = Button(this).apply {
-            text = "حلّل الآن"; textSize = 11f
-            setOnClickListener { forceNextAnalysis.set(true); updateStatus("سيتم تحليل أحدث لقطة الآن…") }
-        }
-        val toggleButton = Button(this).apply {
-            text = "إخفاء النص"; textSize = 11f
+            text = "حلّل الآن"
+            textSize = 11f
             setOnClickListener {
-                val visible = statusView?.visibility == android.view.View.VISIBLE
-                statusView?.visibility = if (visible) android.view.View.GONE else android.view.View.VISIBLE
-                text = if (visible) "إظهار النص" else "إخفاء النص"
+                forceNextAnalysis.set(true)
+                updateStatus("سيتم تحليل أحدث لقطة شاشة…")
             }
         }
-        val stopButton = Button(this).apply { text = "إيقاف"; textSize = 11f; setOnClickListener { stopSelf() } }
-        controls.addView(siteButton, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(toggleButton, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(stopButton, LinearLayout.LayoutParams(0, -2, 1f))
+        val stopButton = Button(this).apply {
+            text = "إيقاف"
+            textSize = 11f
+            setOnClickListener { stopSelf() }
+        }
+        controls.addView(analyzeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
+        controls.addView(stopButton, LinearLayout.LayoutParams(0, dp(42), 1f))
         panel.addView(title)
-        panel.addView(draftsView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            (resources.displayMetrics.heightPixels * 0.58f).toInt()
-        ))
         panel.addView(statusView)
         panel.addView(controls)
+
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else {
@@ -302,11 +278,16 @@ class ScreenCaptureService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.48f).toInt(),
-            (resources.displayMetrics.heightPixels * 0.72f).toInt(),
-            type, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            dp(260),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 0; y = 110 }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(8)
+            y = dp(110)
+        }
         var startX = 0f
         var startY = 0f
         var initialX = 0
@@ -314,12 +295,17 @@ class ScreenCaptureService : Service() {
         title.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX; startY = event.rawY; initialX = params.x; initialY = params.y; true
+                    startX = event.rawX
+                    startY = event.rawY
+                    initialX = params.x
+                    initialY = params.y
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = initialX - (event.rawX - startX).toInt()
+                    params.x = initialX + (event.rawX - startX).toInt()
                     params.y = initialY + (event.rawY - startY).toInt()
-                    windowManager?.updateViewLayout(panel, params); true
+                    windowManager?.updateViewLayout(panel, params)
+                    true
                 }
                 else -> false
             }
@@ -332,12 +318,6 @@ class ScreenCaptureService : Service() {
         try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
         overlayView = null
         statusView = null
-        draftsWebView?.apply {
-            stopLoading()
-            loadUrl("about:blank")
-            destroy()
-        }
-        draftsWebView = null
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
