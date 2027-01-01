@@ -30,6 +30,9 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.view.View
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -43,6 +46,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var overlayView: LinearLayout? = null
     private var statusView: TextView? = null
+    private var draftsWebView: WebView? = null
     private var windowManager: WindowManager? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
@@ -231,15 +235,26 @@ class ScreenCaptureService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 16, 22, 16)
-            setBackgroundColor(0xEE171D2A.toInt())
+            setPadding(10, 10, 10, 10)
+            setBackgroundColor(0xF2171D2A.toInt())
         }
         val title = TextView(this).apply {
-            text = "BRAWL AI  •  مباشر"
-            textSize = 15f
+            text = "SLESDRAFTS  •  BRAWL AI"
+            textSize = 13f
             setTextColor(0xFFFFC857.toInt())
-            setPadding(0, 0, 0, 8)
+            setPadding(0, 0, 0, 6)
         }
+        val draftsView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webViewClient = WebViewClient()
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            loadUrl("https://slesdrafts.com/m")
+        }
+        draftsWebView = draftsView
         statusView = TextView(this).apply {
             text = "المساعد جاهز • تحليل كل 30 ثانية"
             textSize = 13f
@@ -249,6 +264,14 @@ class ScreenCaptureService : Service() {
             setPadding(0, 0, 0, 10)
         }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val siteButton = Button(this).apply {
+            text = "إخفاء الموقع"; textSize = 10f
+            setOnClickListener {
+                val visible = draftsWebView?.visibility == View.VISIBLE
+                draftsWebView?.visibility = if (visible) View.GONE else View.VISIBLE
+                text = if (visible) "إظهار الموقع" else "إخفاء الموقع"
+            }
+        }
         val analyzeButton = Button(this).apply {
             text = "حلّل الآن"; textSize = 11f
             setOnClickListener { forceNextAnalysis.set(true); updateStatus("سيتم تحليل أحدث لقطة الآن…") }
@@ -262,10 +285,14 @@ class ScreenCaptureService : Service() {
             }
         }
         val stopButton = Button(this).apply { text = "إيقاف"; textSize = 11f; setOnClickListener { stopSelf() } }
-        controls.addView(analyzeButton, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(siteButton, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(toggleButton, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(stopButton, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(title)
+        panel.addView(draftsView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            (resources.displayMetrics.heightPixels * 0.58f).toInt()
+        ))
         panel.addView(statusView)
         panel.addView(controls)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -275,10 +302,11 @@ class ScreenCaptureService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val params = WindowManager.LayoutParams(
-            (300 * resources.displayMetrics.density).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
-            type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            (resources.displayMetrics.widthPixels * 0.48f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.72f).toInt(),
+            type, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 18; y = 150 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 0; y = 110 }
         var startX = 0f
         var startY = 0f
         var initialX = 0
@@ -304,6 +332,12 @@ class ScreenCaptureService : Service() {
         try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
         overlayView = null
         statusView = null
+        draftsWebView?.apply {
+            stopLoading()
+            loadUrl("about:blank")
+            destroy()
+        }
+        draftsWebView = null
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
